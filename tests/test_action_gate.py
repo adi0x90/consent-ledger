@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -728,3 +729,11 @@ def test_summary_disabled_skips_step_summary(tmp_path):
     )
     assert proc.returncode == 0
     assert summary == ""
+
+
+def test_readme_action_pins_match_package_version():
+    pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    version = re.search(r'^version = "([^"]+)"$', pyproject, re.MULTILINE).group(1)
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    pins = set(re.findall(r"uses: adi0x90/consent-ledger@(v[0-9.]+)", readme))
+    assert pins == {f"v{version}"}

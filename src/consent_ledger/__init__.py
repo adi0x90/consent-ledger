@@ -35,7 +35,7 @@ from .matrix import (
 from .monitor import ExecContext, ExecutionResult, Monitor, ToolError
 from .state import StateStore
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 __all__ = [
     "ExecContext",
