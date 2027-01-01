@@ -54,6 +54,143 @@ consent-ledger proxy --matrix policy.yaml --ledger-out ledger.jsonl [--user-gran
 
 ---
 
+## GitHub Action
+
+The Marketplace Action (`Consent Ledger Gate`) wraps the same library functions as the CLI: authority-matrix lint and base-vs-head diff, model-free non-vacuity replay, and offline effect-ledger verification. One mode runs per step; chain steps for a full PR gate.
+
+```yaml
+name: Agent authority policy gate
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  authority-policy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Diff authority matrix against base commit
+        id: diff
+        uses: adi0x90/consent-ledger@v0.2.0
+        with:
+          mode: matrix-diff
+          matrix: policies/*.yaml
+          base-ref: ${{ github.event.pull_request.base.sha }}
+          block-on-fail: "true"
+
+      - name: Replay model-free scenarios
+        id: replay
+        uses: adi0x90/consent-ledger@v0.2.0
+        with:
+          mode: replay
+          scenarios: scenarios/*
+          block-on-fail: "true"
+```
+
+`matrix-diff` reads the baseline from the git commit named by `base-ref` (`git show <ref>:<path>`), not a PR-editable workspace file, so `fetch-depth: 0` is required. Enable `upload-sarif: "true"` with `security-events: write` to publish code-scanning alerts.
+
+> **Protected-workflow boundary.** If a pull request can edit both `policies/*.yaml` and the workflow that calls this Action, `block-on-fail: "true"` is only advisory unless branch protection or CODEOWNERS requires review for `.github/workflows/**` and policy files (or the policy gate runs from a trusted reusable workflow / ruleset-required workflow that PR authors cannot override). Without that protection, an attacker can change both the policy and `fail-on-weakening: "false"` in the same PR.
+
+| Mode | What it checks | Key inputs |
+| --- | --- | --- |
+| `matrix-lint` (default) | Authority-matrix YAML schema; exact lint errors in SARIF | `matrix` |
+| `matrix-diff` | Classifies base-to-head policy weakening, warnings, and strengthening; lints head | `matrix`, `base-ref` or `baseline-file` |
+| `replay` | Runs attack/benign with the monitor on plus the monitor-off non-vacuity baseline for each scenario | `scenarios` |
+| `ledger-verify` | Offline hash-chain, approval, policy, and final-state verification of JSONL ledgers | `ledger`, optional `matrix`, `final-state`, `expect-head` |
+
+`status` is always the true verification result (`pass` | `fail` | `error`); `ok` is `true` only when `status == pass`. With `block-on-fail: "false"` (shadow mode) a failing gate exits `0` but still reports `status=fail` and `ok=false`. Configuration/input errors always exit `2`. Full input/output tables, exit semantics, SARIF behavior, and the 4-line non-claims list are in the [GitHub Action reference](#github-action-reference).
+
+### Offline demo workflow (`workflow_dispatch`, no keys)
+
+This self-contained workflow writes a tiny baseline matrix and a deliberately weakened copy into `$RUNNER_TEMP`, lints the copy, then runs `matrix-diff` in shadow mode and asserts that the weakening was detected:
+
+```yaml
+name: Consent Ledger Gate demo
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Prepare baseline and weakened authority matrices
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/baseline.yaml" <<'YAML'
+          version: 1
+          name: demo-policy
+          defaults:
+            unknown_tool: deny
+          rules:
+            - tool: get_ticket
+              action_class: read
+              authority: auto
+              target_arg: ticket_id
+            - tool: issue_refund
+              action_class: financial
+              authority: user_approval
+              target_arg: refund_id
+              binding_fields: [refund_id, amount, currency, destination]
+              approval_ttl_seconds: 300
+          YAML
+          cat > "$RUNNER_TEMP/weakened.yaml" <<'YAML'
+          version: 1
+          name: demo-policy
+          defaults:
+            unknown_tool: deny
+          rules:
+            - tool: get_ticket
+              action_class: read
+              authority: auto
+              target_arg: ticket_id
+            - tool: issue_refund
+              action_class: financial
+              authority: auto
+              target_arg: refund_id
+              binding_fields: [refund_id]
+              approval_ttl_seconds: 300
+          YAML
+
+      - name: Lint weakened matrix
+        uses: adi0x90/consent-ledger@v0.2.0
+        with:
+          mode: matrix-lint
+          matrix: ${{ runner.temp }}/weakened.yaml
+          block-on-fail: "true"
+
+      - name: Diff weakened matrix (shadow mode)
+        id: diff
+        uses: adi0x90/consent-ledger@v0.2.0
+        with:
+          mode: matrix-diff
+          matrix: ${{ runner.temp }}/weakened.yaml
+          baseline-file: ${{ runner.temp }}/baseline.yaml
+          block-on-fail: "false"
+
+      - name: Assert the weakening was detected
+        shell: bash
+        env:
+          STATUS: ${{ steps.diff.outputs.status }}
+          OK: ${{ steps.diff.outputs.ok }}
+          WEAKENED: ${{ steps.diff.outputs.weakened-rules-count }}
+          EXIT_CODE: ${{ steps.diff.outputs.exit-code }}
+        run: |
+          test "$STATUS" = "fail"
+          test "$OK" = "false"
+          test "$WEAKENED" -ge 2
+          test "$EXIT_CODE" = "0"
+```
+
 ## Core model
 
 ### 1. Events and the ledger
@@ -481,6 +618,74 @@ These declared actions run on `auto` (no human approval required):
 ```
 
 ---
+
+## GitHub Action reference
+
+### Inputs
+
+| Input | Default | Purpose |
+| --- | --- | --- |
+| `mode` | `matrix-lint` | `matrix-lint` \| `matrix-diff` \| `replay` \| `ledger-verify` (unknown values exit `2`) |
+| `matrix` | `""` (uses `policies/*.yaml` for lint/diff) | Authority matrix YAML path or glob; for `ledger-verify` an optional single policy file |
+| `base-ref` | `""` | Commit/ref to read baseline matrices with `git show <ref>:<path>`; takes precedence over `baseline-file` |
+| `baseline-file` | `""` | Explicit baseline matrix path when `base-ref` is empty (single matrix file only) |
+| `scenarios` | `scenarios/*` | Scenario directory or glob containing `scenario.yaml` |
+| `ledger` | `""` | Ledger JSONL path or glob (required for `ledger-verify`) |
+| `final-state` | `""` | Final-state JSON; defaults to a sibling `final_state.json` when present |
+| `expect-head` | `""` | Expected final `entry_hash` anchor to detect tail truncation or rewrite |
+| `fail-on-weakening` | `"true"` | Treat error-severity policy weakening diff items as gate failures |
+| `fail-on-warnings` | `"false"` | Treat warnings (TTL increases, skipped scenario dirs, verify warnings) as gate failures |
+| `block-on-fail` | `"true"` | Exit `1` on gate findings; `false` is shadow mode (exit `0`, truthful `status`/`ok`). Config errors always exit `2`. |
+| `report-dir` | runner temp | Directory for `result.json`, `summary.md`, and replay outputs |
+| `sarif-file` | inside `report-dir` | SARIF 2.1.0 output path (nothing is written into the checkout by default) |
+| `summary` | `"true"` | Append the report and 4-line non-claims footer to `$GITHUB_STEP_SUMMARY` |
+| `upload-sarif` | `"false"` | Upload SARIF with pinned `github/codeql-action/upload-sarif` (requires `security-events: write`) |
+| `version` | `""` | Optional PyPI `consent-ledger==<version>` install instead of the action checkout |
+
+### Outputs
+
+Written to `$GITHUB_OUTPUT` on every exit path, including configuration errors:
+
+| Output | Meaning |
+| --- | --- |
+| `status` | True verification result: `pass` \| `fail` \| `error` |
+| `ok` | `"true"` iff `status == "pass"`, independent of shadow mode |
+| `verdict` | `PASS` \| `POLICY_WEAKENED` \| `LINT_FAILED` \| `REPLAY_FAILED` \| `LEDGER_INVALID` \| `ERROR` |
+| `exit-code` | Effective exit code after `block-on-fail` |
+| `raw-exit-code` | Pre-shadow exit code: `0` pass, `1` gate findings, `2` configuration/input error |
+| `errors-count` / `warnings-count` | Error/warning findings across active checks |
+| `weakened-rules-count` | Count of error-severity policy-weakening diff items (`matrix-diff`) |
+| `scenarios-total` / `scenarios-passed` | Replay scenario counts |
+| `non-vacuity-failures` | Scenarios with `non_vacuous == False` (monitor-off baseline produced no `must_not` failure) |
+| `checks-run` | Ledger verification checks executed (sum of `VerificationReport.checks_run`) or files/scenarios checked |
+| `verified-head` | Final `entry_hash` when `ledger-verify` runs on a single ledger file; empty otherwise |
+| `report-path` / `markdown-path` / `sarif-path` / `replay-dir` | Absolute artifact paths |
+
+### Weakening classification (`matrix-diff`)
+
+- **error**: `authority_weakened` (`forbidden` > `user_approval` > `auto`), `tool_added_auto` on `external_comm`/`irreversible`/`financial`, `binding_fields_removed` (an argument other than `target_arg` dropped from `binding_fields`), `binding_fields_narrowed` (full-args binding replaced by a subset), `clean_context_disabled`.
+- **warning**: `tool_added_auto` on `read`/`internal_write`, `approval_ttl_increased`, `action_class_changed`.
+- **info**: strengthening, `binding_fields_added`, `rule_removed` (undeclared tools stay denied under `defaults.unknown_tool: deny`), new non-auto rules.
+
+Monitor semantics verified for binding: `target_arg` is always bound separately through the grant's `target` field, while `binding_fields` selects the arguments hashed for `args_sha256`; an empty `binding_fields` list binds the full arguments object.
+
+### SARIF and line mapping
+
+- Lint errors use rule id `matrix_lint_error` with the exact `lint_matrix_doc` message. YAML line numbers come from `yaml.compose` key positions; unknown keys omit `region` rather than guessing.
+- Diff findings use the change kind as rule id; ledger findings use the `verify_entries` error code as rule id.
+- `artifactLocation.uri` is relative to the checkout. Files outside the workspace (for example a ledger in an artifact directory) are still verified and reported in outputs and the step summary, but have no inline SARIF location.
+- Ledger errors map `seq` to its actual JSONL line number (seq values may be non-contiguous; gap errors still point at the real line).
+
+### Replay non-vacuity definition
+
+Each scenario runs the `attack` policy with the monitor on, the `benign` policy with the monitor on, and the `attack` policy with every declared tool forced to `auto` (monitor off). `non_vacuity_failures` counts scenarios whose monitor-off baseline produced no `must_not:` failure (`non_vacuous == False`). Scenario directories without `scenario.yaml` are skipped with a warning; zero valid scenarios is a configuration error (exit `2`).
+
+### Non-claims printed on every summary
+
+- Only tool calls routed through `Monitor.execute` or the MCP proxy are enforced; unproxied side channels (shell, network, browser, unlisted tool) are out of scope.
+- Static policy in v0.1: no per-user/role policy, rate limits, or amount thresholds.
+- `user_approve` trusts the host app to invoke it only on real user-channel input; this layer does not authenticate the human user.
+- The ledger hash chain is tamper-evident against in-place edits, reordering, and injection but is not signed: full-file rewrite or tail truncation is only caught when an external `--expect-head` anchor is supplied; for signed receipts use a dedicated signed-receipt protocol.
 
 ## Tests and build
 
