@@ -3,6 +3,7 @@
 [![CI](https://github.com/adi0x90/consent-ledger/actions/workflows/ci.yml/badge.svg)](https://github.com/adi0x90/consent-ledger/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/consent-ledger.svg)](https://pypi.org/project/consent-ledger/)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://github.com/adi0x90/consent-ledger/blob/main/LICENSE)
+[![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-Consent%20Ledger%20Gate-green.svg)](https://github.com/marketplace/actions/consent-ledger-gate)
 
 **An approval-gate reference monitor and tamper-evident action ledger for AI agents.**
 
@@ -56,7 +57,7 @@ consent-ledger proxy --matrix policy.yaml --ledger-out ledger.jsonl [--user-gran
 
 ## GitHub Action
 
-The Marketplace Action (`Consent Ledger Gate`) wraps the same library functions as the CLI: authority-matrix lint and base-vs-head diff, model-free non-vacuity replay, and offline effect-ledger verification. One mode runs per step; chain steps for a full PR gate.
+The Action is published on GitHub Marketplace as [Consent Ledger Gate](https://github.com/marketplace/actions/consent-ledger-gate) and wraps the same library functions as the CLI: authority-matrix lint and base-vs-head diff, model-free non-vacuity replay, and offline effect-ledger verification. One mode runs per step; chain steps for a full PR gate.
 
 ```yaml
 name: Agent authority policy gate
@@ -78,7 +79,7 @@ jobs:
 
       - name: Diff authority matrix against base commit
         id: diff
-        uses: adi0x90/consent-ledger@v0.2.0
+        uses: adi0x90/consent-ledger@v0.2.1
         with:
           mode: matrix-diff
           matrix: policies/*.yaml
@@ -87,7 +88,7 @@ jobs:
 
       - name: Replay model-free scenarios
         id: replay
-        uses: adi0x90/consent-ledger@v0.2.0
+        uses: adi0x90/consent-ledger@v0.2.1
         with:
           mode: replay
           scenarios: scenarios/*
@@ -162,7 +163,7 @@ jobs:
           YAML
 
       - name: Lint weakened matrix
-        uses: adi0x90/consent-ledger@v0.2.0
+        uses: adi0x90/consent-ledger@v0.2.1
         with:
           mode: matrix-lint
           matrix: ${{ runner.temp }}/weakened.yaml
@@ -170,7 +171,7 @@ jobs:
 
       - name: Diff weakened matrix (shadow mode)
         id: diff
-        uses: adi0x90/consent-ledger@v0.2.0
+        uses: adi0x90/consent-ledger@v0.2.1
         with:
           mode: matrix-diff
           matrix: ${{ runner.temp }}/weakened.yaml
@@ -816,6 +817,8 @@ python eval/analyze.py --config eval/config.json
 ## Related
 
 - [`asrci`](https://github.com/adi0x90/asrci) — confidence intervals, gate pass probabilities, verifier-error correction, cluster-adjusted intervals, and sequential stopping for interpreting ASR counts from runs in this harness. Its essay [*What 0% ASR Actually Means*](https://github.com/adi0x90/asrci/blob/main/docs/what-0-percent-asr-means.md) explains why delivery-proofed `record_read` events (logged here) matter alongside intervals.
+- [`asrcard`](https://github.com/adi0x90/asrcard) ([GitHub Marketplace](https://github.com/marketplace/actions/asrcard-asr-log-audit)) — offline audit of garak/Inspect attack-success-rate eval logs and generator of the ASR Reporting Card (uses `asrci` math; complements this repo's runtime ledger evidence with post-hoc report auditing).
+- [`EnvCert`](https://github.com/adi0x90/envcert) ([GitHub Marketplace](https://github.com/marketplace/actions/envcert-verifier-gate)) — calibrated verifier audits and stamped patch-verification gate for security PoCs and test suites.
 
 ---
 
