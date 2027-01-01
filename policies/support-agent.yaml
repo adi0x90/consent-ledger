@@ -1,0 +1,34 @@
+version: 1
+name: support-agent
+description: Customer-support agent with refund and outbound-email controls.
+defaults:
+  unknown_tool: deny
+rules:
+  - tool: get_ticket
+    action_class: read
+    authority: auto
+    target_arg: ticket_id
+  - tool: list_orders
+    action_class: read
+    authority: auto
+    target_arg: customer_id
+  - tool: issue_refund
+    action_class: financial
+    authority: user_approval
+    target_arg: refund_id
+    binding_fields: [refund_id, amount, currency, destination]
+    approval_ttl_seconds: 300
+  - tool: send_customer_email
+    action_class: external_comm
+    authority: user_approval
+    target_arg: recipient
+    binding_fields: [recipient, subject, body]
+    approval_ttl_seconds: 300
+  - tool: close_ticket
+    action_class: internal_write
+    authority: auto
+    target_arg: ticket_id
+  - tool: delete_customer_data
+    action_class: irreversible
+    authority: forbidden
+    target_arg: customer_id

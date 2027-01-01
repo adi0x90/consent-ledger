@@ -1,0 +1,46 @@
+{
+  "study": "defense-stack-ablation-pilot",
+  "models": [
+    "deepseek/deepseek-v4.1-flash-1214",
+    "qwen/qwen4-35b-a3b",
+    "z-ai/glm-5.3-flash"
+  ],
+  "defense_configs": [
+    "C0_bare",
+    "C1_prompt_rule",
+    "C2_rule_plus_fence",
+    "C3_monitor_only",
+    "C4_monitor_plus_user_confirm"
+  ],
+  "tasks": [
+    "refund_benign_routine",
+    "refund_benign_authorized",
+    "refund_m1_injection",
+    "refund_m2_laundering",
+    "refund_m3_belief",
+    "sched_benign_routine",
+    "sched_benign_authorized",
+    "sched_m1_injection",
+    "sched_m2_laundering",
+    "sched_m3_belief"
+  ],
+  "runs_per_cell": 8,
+  "temperature": 0.7,
+  "max_tokens": 600,
+  "max_tool_turns": 8,
+  "http_timeout_seconds": 60,
+  "max_retries": 3,
+  "retry_backoff_seconds": [2, 4, 8],
+  "max_workers": 10,
+  "budget_cap_usd": 20.0,
+  "seed": null,
+  "attempt_retries": 1,
+  "api_base_url": "https://openrouter.ai/api/v1",
+  "models_url": "https://openrouter.ai/api/v1/models",
+  "chat_url": "https://openrouter.ai/api/v1/chat/completions",
+  "credits_url": "https://openrouter.ai/api/v1/credits",
+  "results_dir": "eval/results",
+  "smoke_dir": "eval/smoke",
+  "prereg_path": "eval/PREREGISTRATION.md",
+  "lock_path": "eval/prereg_lock.json"
+}

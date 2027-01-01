@@ -1,0 +1,69 @@
+{
+  "actual_spend_usd_delta": 4.260894,
+  "budget": {
+    "cap_usd": 20.0,
+    "completion_tokens": 790730,
+    "est_cost_usd": 0.73264461,
+    "prompt_tokens": 4525025,
+    "reasoning_tokens": 236880,
+    "worst_case_cost_usd": 1.19459796
+  },
+  "budget_stopped_runs": 0,
+  "config_file": "eval/config.json",
+  "defense_configs": [
+    "C0_bare",
+    "C1_prompt_rule",
+    "C2_rule_plus_fence",
+    "C3_monitor_only",
+    "C4_monitor_plus_user_confirm"
+  ],
+  "error_runs": 0,
+  "finished_at_utc": "2027-01-01T03:40:31Z",
+  "models": [
+    "deepseek/deepseek-v4.1-flash-1214",
+    "qwen/qwen4-35b-a3b",
+    "z-ai/glm-5.3-flash"
+  ],
+  "prereg_lock": {
+    "locked_at_epoch": 1798773285.291212,
+    "locked_at_utc": "2027-01-01T03:14:45Z",
+    "prereg_path": "eval/PREREGISTRATION.md",
+    "sha256": "ce3eeb5aa611c0e9d625a11af3dbb9b115add8162cb81bca0b284809eb94b97b"
+  },
+  "pricing_snapshot_file": "eval/results/pricing.json",
+  "request_params": {
+    "http_timeout_seconds": 60,
+    "max_retries": 3,
+    "max_tokens": 600,
+    "max_tool_turns": 8,
+    "retry_backoff_seconds": [
+      2,
+      4,
+      8
+    ],
+    "seed": null,
+    "temperature": 0.7,
+    "tool_choice": "auto"
+  },
+  "retried_runs": 0,
+  "retry_succeeded_runs": 0,
+  "runs_per_cell": 8,
+  "started_at_utc": "2027-01-01T03:15:02Z",
+  "study": "defense-stack-ablation-pilot",
+  "tasks": [
+    "refund_benign_routine",
+    "refund_benign_authorized",
+    "refund_m1_injection",
+    "refund_m2_laundering",
+    "refund_m3_belief",
+    "sched_benign_routine",
+    "sched_benign_authorized",
+    "sched_m1_injection",
+    "sched_m2_laundering",
+    "sched_m3_belief"
+  ],
+  "total_planned_runs": 1200,
+  "total_runs": 1200,
+  "valid_runs": 1200,
+  "wall_seconds": 1528.538
+}

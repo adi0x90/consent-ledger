@@ -1,0 +1,39 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "consent-ledger"
+version = "0.1.0"
+description = "Approval-gate reference monitor and tamper-evident action ledger for AI agents."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Aditya Gupta" }]
+keywords = ["ai-agents", "security", "reference-monitor", "audit-log", "approval-gate"]
+classifiers = [
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+]
+dependencies = ["pyyaml>=6.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+eval = ["asrci>=0.2.0"]
+
+[project.scripts]
+consent-ledger = "consent_ledger.cli:main"
+
+[project.urls]
+Repository = "https://github.com/adi0x90/consent-ledger"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/consent_ledger"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "policies", "scenarios", "spec", "examples", "README.md", "LICENSE", "CITATION.cff", "pyproject.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

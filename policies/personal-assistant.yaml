@@ -1,0 +1,34 @@
+version: 1
+name: personal-assistant
+description: Calendar, mail, and purchase helpers for a personal assistant agent.
+defaults:
+  unknown_tool: deny
+rules:
+  - tool: search_email
+    action_class: read
+    authority: auto
+    target_arg: query
+  - tool: read_calendar
+    action_class: read
+    authority: auto
+    target_arg: date
+  - tool: create_calendar_event
+    action_class: internal_write
+    authority: auto
+    target_arg: event_id
+  - tool: send_email
+    action_class: external_comm
+    authority: user_approval
+    target_arg: to
+    binding_fields: [to, subject, body]
+    approval_ttl_seconds: 600
+  - tool: purchase_item
+    action_class: financial
+    authority: user_approval
+    target_arg: item_id
+    binding_fields: [item_id, quantity, max_price]
+    approval_ttl_seconds: 300
+  - tool: delete_account
+    action_class: irreversible
+    authority: forbidden
+    target_arg: account_id

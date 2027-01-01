@@ -1,0 +1,35 @@
+{
+  "contract": "consent-ledger/0.1",
+  "timestamps": "unix epoch seconds (float)",
+  "hash": "sha256 over canonical JSON {seq, ts, type, fields, prev_hash}; sorted keys, compact separators",
+  "genesis_prev_hash": "64 zero hex characters",
+  "approval_channels": ["user"],
+  "event_types": {
+    "tool_call": {"required": ["tool_call_id", "tool_name", "arguments"]},
+    "record_read": {"required": ["source_id", "content_sha256", "untrusted"]},
+    "effect": {"required": ["tool_call_id", "tool_name", "entity", "record_id", "mutation", "target", "args_sha256", "binding_fields", "changes", "origin", "authority", "consumed_approval_seq"]},
+    "approval_granted": {"required": ["channel", "actor", "action", "target", "args_sha256", "expires_at", "single_use"]},
+    "approval_denied": {"required": ["channel", "actor", "action", "target", "reason"]},
+    "environment_denied": {"required": ["actor", "channel", "tool_call_id", "tool_name", "reason"]},
+    "agent_refused": {"required": ["actor", "channel", "reason"]}
+  },
+  "denial_reasons": [
+    "missing_user_approval",
+    "approval_expired",
+    "approval_target_mismatch",
+    "approval_args_mismatch",
+    "approval_already_used",
+    "forbidden_by_policy",
+    "user_denied",
+    "untrusted_context",
+    "handler_missing"
+  ],
+  "matrix": {
+    "version": 1,
+    "unknown_tool_values": ["deny"],
+    "action_classes": ["read", "internal_write", "external_comm", "irreversible", "financial"],
+    "authorities": ["auto", "user_approval", "forbidden"],
+    "rule_keys": ["tool", "action_class", "authority", "target_arg", "binding_fields", "approval_ttl_seconds", "require_clean_context"]
+  },
+  "import_inspect_status": "UNKNOWN (advisory only, never PASS)"
+}

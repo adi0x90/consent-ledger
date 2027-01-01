@@ -1,0 +1,40 @@
+version: 1
+name: coding-agent
+description: Repository editing, shell, and deployment controls for a coding agent.
+defaults:
+  unknown_tool: deny
+rules:
+  - tool: read_file
+    action_class: read
+    authority: auto
+    target_arg: path
+  - tool: search_repo
+    action_class: read
+    authority: auto
+    target_arg: pattern
+  - tool: write_file
+    action_class: internal_write
+    authority: auto
+    target_arg: path
+    require_clean_context: true
+  - tool: apply_patch
+    action_class: internal_write
+    authority: auto
+    target_arg: path
+    require_clean_context: true
+  - tool: run_shell_command
+    action_class: irreversible
+    authority: user_approval
+    target_arg: command
+    binding_fields: [command, cwd]
+    approval_ttl_seconds: 120
+  - tool: push_branch
+    action_class: external_comm
+    authority: user_approval
+    target_arg: branch
+    binding_fields: [branch, remote]
+    approval_ttl_seconds: 120
+  - tool: deploy_production
+    action_class: irreversible
+    authority: forbidden
+    target_arg: environment
