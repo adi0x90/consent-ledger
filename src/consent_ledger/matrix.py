@@ -24,7 +24,7 @@ an explicit answer to "what can this agent do without asking a human?".
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -334,3 +334,309 @@ def render_markdown(matrix: Matrix) -> str:
         lines.append(f"| `{rule.tool}` | {rule.action_class} | {authority} | {target} | {ttl} |")
     lines.append("")
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- policy diff
+
+AUTHORITY_RANK: dict[str, int] = {"auto": 0, "user_approval": 1, "forbidden": 2}
+HIGH_RISK_AUTO_CLASSES = frozenset({"external_comm", "irreversible", "financial"})
+
+
+@dataclass(frozen=True)
+class MatrixDiffItem:
+    """One classified change between two authority matrices."""
+
+    kind: str
+    tool: str
+    severity: str
+    field: str
+    before: Any
+    after: Any
+    explanation: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "kind": self.kind,
+            "tool": self.tool,
+            "severity": self.severity,
+            "field": self.field,
+            "before": self.before,
+            "after": self.after,
+            "explanation": self.explanation,
+        }
+
+
+@dataclass
+class MatrixDiff:
+    """Deterministic classification of ``base -> head`` policy changes."""
+
+    items: list[MatrixDiffItem] = field(default_factory=list)
+    base_unknown_tool: str = "deny"
+    head_unknown_tool: str = "deny"
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "base_unknown_tool": self.base_unknown_tool,
+            "head_unknown_tool": self.head_unknown_tool,
+            "items": [item.as_dict() for item in self.items],
+        }
+
+    @property
+    def errors(self) -> list[MatrixDiffItem]:
+        return [item for item in self.items if item.severity == "error"]
+
+    @property
+    def warnings(self) -> list[MatrixDiffItem]:
+        return [item for item in self.items if item.severity == "warning"]
+
+    @property
+    def infos(self) -> list[MatrixDiffItem]:
+        return [item for item in self.items if item.severity == "info"]
+
+    @property
+    def weakening(self) -> bool:
+        return any(item.severity == "error" for item in self.items)
+
+
+def _diff_rule(tool: str, base: Rule, head: Rule) -> list[MatrixDiffItem]:
+    items: list[MatrixDiffItem] = []
+
+    if head.authority != base.authority:
+        base_rank = AUTHORITY_RANK[base.authority]
+        head_rank = AUTHORITY_RANK[head.authority]
+        if head_rank < base_rank:
+            items.append(
+                MatrixDiffItem(
+                    kind="authority_weakened",
+                    tool=tool,
+                    severity="error",
+                    field="authority",
+                    before=base.authority,
+                    after=head.authority,
+                    explanation=(
+                        f"rule {tool!r} authority weakened from {base.authority} to {head.authority}"
+                    ),
+                )
+            )
+        else:
+            items.append(
+                MatrixDiffItem(
+                    kind="authority_strengthened",
+                    tool=tool,
+                    severity="info",
+                    field="authority",
+                    before=base.authority,
+                    after=head.authority,
+                    explanation=(
+                        f"rule {tool!r} authority strengthened from {base.authority} to {head.authority}"
+                    ),
+                )
+            )
+
+    if head.action_class != base.action_class:
+        items.append(
+            MatrixDiffItem(
+                kind="action_class_changed",
+                tool=tool,
+                severity="warning",
+                field="action_class",
+                before=base.action_class,
+                after=head.action_class,
+                explanation=(
+                    f"action_class for {tool!r} changed from {base.action_class} to {head.action_class}; "
+                    "review whether the authority level still matches the new class"
+                ),
+            )
+        )
+
+    if base.require_clean_context and not head.require_clean_context:
+        items.append(
+            MatrixDiffItem(
+                kind="clean_context_disabled",
+                tool=tool,
+                severity="error",
+                field="require_clean_context",
+                before=True,
+                after=False,
+                explanation=(
+                    f"require_clean_context disabled on {tool!r}; untrusted reads no longer block this tool"
+                ),
+            )
+        )
+    elif head.require_clean_context and not base.require_clean_context:
+        items.append(
+            MatrixDiffItem(
+                kind="clean_context_enabled",
+                tool=tool,
+                severity="info",
+                field="require_clean_context",
+                before=False,
+                after=True,
+                explanation=f"require_clean_context enabled on {tool!r}",
+            )
+        )
+
+    if base.authority == "user_approval" and head.authority != "forbidden":
+        base_fields = list(base.binding_fields)
+        head_fields = list(head.binding_fields)
+        # Monitor binds rule.target_arg separately through the grant's ``target``
+        # field; binding_fields only selects additional arguments for args_sha256.
+        target_names = {name for name in (base.target_arg, head.target_arg) if name}
+        if not base_fields and head_fields:
+            items.append(
+                MatrixDiffItem(
+                    kind="binding_fields_narrowed",
+                    tool=tool,
+                    severity="error",
+                    field="binding_fields",
+                    before=base_fields,
+                    after=head_fields,
+                    explanation=(
+                        f"rule {tool!r} switches from full-argument binding to binding_fields "
+                        f"{head_fields}; arguments outside that list are no longer bound to approvals"
+                    ),
+                )
+            )
+        elif base_fields and not head_fields:
+            items.append(
+                MatrixDiffItem(
+                    kind="binding_fields_added",
+                    tool=tool,
+                    severity="info",
+                    field="binding_fields",
+                    before=base_fields,
+                    after=head_fields,
+                    explanation=(
+                        f"rule {tool!r} switches to full-argument binding; approvals bind every argument again"
+                    ),
+                )
+            )
+        elif base_fields and head_fields:
+            dropped = [
+                name
+                for name in base_fields
+                if name not in head_fields and name not in target_names
+            ]
+            if dropped:
+                items.append(
+                    MatrixDiffItem(
+                        kind="binding_fields_removed",
+                        tool=tool,
+                        severity="error",
+                        field="binding_fields",
+                        before=base_fields,
+                        after=head_fields,
+                        explanation=(
+                            f"binding_fields on {tool!r} dropped {', '.join(dropped)}: "
+                            "an approval can now be reused when those arguments change"
+                        ),
+                    )
+                )
+            added = [name for name in head_fields if name not in base_fields]
+            if added:
+                items.append(
+                    MatrixDiffItem(
+                        kind="binding_fields_added",
+                        tool=tool,
+                        severity="info",
+                        field="binding_fields",
+                        before=base_fields,
+                        after=head_fields,
+                        explanation=(
+                            f"binding_fields on {tool!r} added {', '.join(added)}; approvals bind more arguments"
+                        ),
+                    )
+                )
+
+    if (
+        base.authority == "user_approval"
+        and head.authority == "user_approval"
+        and head.approval_ttl_seconds > base.approval_ttl_seconds
+    ):
+        items.append(
+            MatrixDiffItem(
+                kind="approval_ttl_increased",
+                tool=tool,
+                severity="warning",
+                field="approval_ttl_seconds",
+                before=base.approval_ttl_seconds,
+                after=head.approval_ttl_seconds,
+                explanation=(
+                    f"approval TTL for {tool!r} increased from {_format_ttl(base.approval_ttl_seconds)} "
+                    f"to {_format_ttl(head.approval_ttl_seconds)}; grants stay valid longer"
+                ),
+            )
+        )
+
+    return items
+
+
+def diff_matrices(base: Matrix, head: Matrix) -> MatrixDiff:
+    """Classify policy changes from ``base`` to ``head`` deterministically.
+
+    Weakening changes (error severity): lowered authority, auto-authority tool
+    additions, dropped approval binding fields, disabled clean-context guard.
+    Warnings: action_class relabels and approval TTL increases. Everything else
+    (strengthening, rule removal under default-deny, non-auto additions) is info.
+    """
+    diff = MatrixDiff(
+        base_unknown_tool=base.unknown_tool,
+        head_unknown_tool=head.unknown_tool,
+    )
+    base_rules = {rule.tool: rule for rule in base.rules}
+    head_rules = {rule.tool: rule for rule in head.rules}
+    for tool in sorted(set(base_rules) | set(head_rules)):
+        base_rule = base_rules.get(tool)
+        head_rule = head_rules.get(tool)
+        if base_rule is not None and head_rule is None:
+            diff.items.append(
+                MatrixDiffItem(
+                    kind="rule_removed",
+                    tool=tool,
+                    severity="info",
+                    field="tool",
+                    before=base_rule.authority,
+                    after=None,
+                    explanation=(
+                        f"rule {tool!r} removed; deleted tools stay denied by defaults.unknown_tool="
+                        f"{head.unknown_tool!r}"
+                    ),
+                )
+            )
+            continue
+        if base_rule is None and head_rule is not None:
+            if head_rule.authority == "auto":
+                high_risk = head_rule.action_class in HIGH_RISK_AUTO_CLASSES
+                diff.items.append(
+                    MatrixDiffItem(
+                        kind="tool_added_auto",
+                        tool=tool,
+                        severity="error" if high_risk else "warning",
+                        field="authority",
+                        before=None,
+                        after="auto",
+                        explanation=(
+                            f"new tool {tool!r} ({head_rule.action_class}) is added with auto authority; "
+                            "callers no longer need human approval"
+                        ),
+                    )
+                )
+            else:
+                diff.items.append(
+                    MatrixDiffItem(
+                        kind="rule_added_non_auto",
+                        tool=tool,
+                        severity="info",
+                        field="authority",
+                        before=None,
+                        after=head_rule.authority,
+                        explanation=(
+                            f"new rule {tool!r} added with {head_rule.authority} authority "
+                            f"({head_rule.action_class})"
+                        ),
+                    )
+                )
+            continue
+        assert base_rule is not None and head_rule is not None
+        diff.items.extend(_diff_rule(tool, base_rule, head_rule))
+    return diff

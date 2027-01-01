@@ -1,0 +1,169 @@
+name: "Consent Ledger Gate"
+description: "Lint and diff AI agent authority matrix policies, run model-free non-vacuity replay, and verify effect ledgers offline with SARIF (MCP tool-call consent gates)"
+author: "adi0x90"
+branding:
+  icon: "lock"
+  color: "green"
+
+inputs:
+  mode:
+    description: "Gate mode: matrix-lint | matrix-diff | replay | ledger-verify"
+    required: false
+    default: "matrix-lint"
+  matrix:
+    description: "Authority matrix YAML path or glob (defaults to policies/*.yaml for matrix-lint and matrix-diff; optional policy for ledger-verify)"
+    required: false
+    default: ""
+  base-ref:
+    description: "Git commit/ref to read baseline matrices via git show <ref>:<path> (requires fetch-depth: 0; takes precedence over baseline-file)"
+    required: false
+    default: ""
+  baseline-file:
+    description: "Explicit baseline matrix YAML path when base-ref is empty (single matrix file only)"
+    required: false
+    default: ""
+  scenarios:
+    description: "Scenario directory or glob containing scenario.yaml (for mode: replay)"
+    required: false
+    default: "scenarios/*"
+  ledger:
+    description: "Ledger JSONL path or glob (required for ledger-verify)"
+    required: false
+    default: ""
+  final-state:
+    description: "Final-state JSON path (defaults to a sibling final_state.json when present)"
+    required: false
+    default: ""
+  expect-head:
+    description: "Expected final entry_hash anchor to catch tail truncation or rewrite"
+    required: false
+    default: ""
+  fail-on-weakening:
+    description: "Treat error-severity policy weakening diffs as gate failures (matrix-diff)"
+    required: false
+    default: "true"
+  fail-on-warnings:
+    description: "Treat warnings (TTL increases, skipped scenarios, verify warnings) as gate failures"
+    required: false
+    default: "false"
+  block-on-fail:
+    description: "Propagate gate findings as exit 1; configuration errors always exit 2. Set false for shadow mode."
+    required: false
+    default: "true"
+  report-dir:
+    description: "Directory for result.json, summary.md, and replay outputs (default: runner temp)"
+    required: false
+    default: ""
+  sarif-file:
+    description: "SARIF 2.1.0 output path (default: inside report-dir so the checkout stays clean)"
+    required: false
+    default: ""
+  summary:
+    description: "Write the summary and 4-line non-claims footer to GITHUB_STEP_SUMMARY"
+    required: false
+    default: "true"
+  upload-sarif:
+    description: "Upload the SARIF file with github/codeql-action/upload-sarif (requires security-events: write)"
+    required: false
+    default: "false"
+  version:
+    description: "Optional PyPI consent-ledger version override (empty installs the action checkout)"
+    required: false
+    default: ""
+
+outputs:
+  status:
+    description: "True verification result: pass | fail | error"
+    value: ${{ steps.gate.outputs.status }}
+  ok:
+    description: "true iff status == pass, independent of shadow mode"
+    value: ${{ steps.gate.outputs.ok }}
+  verdict:
+    description: "Human label: PASS | POLICY_WEAKENED | LINT_FAILED | REPLAY_FAILED | LEDGER_INVALID | ERROR"
+    value: ${{ steps.gate.outputs.verdict }}
+  exit-code:
+    description: "Effective exit code after block-on-fail"
+    value: ${{ steps.gate.outputs.exit-code }}
+  raw-exit-code:
+    description: "Pre-shadow exit code: 0 pass, 1 gate findings, 2 configuration error"
+    value: ${{ steps.gate.outputs.raw-exit-code }}
+  errors-count:
+    description: "Total error findings across active checks"
+    value: ${{ steps.gate.outputs.errors-count }}
+  warnings-count:
+    description: "Total warning findings across active checks"
+    value: ${{ steps.gate.outputs.warnings-count }}
+  weakened-rules-count:
+    description: "Count of error-severity policy weakening diff items"
+    value: ${{ steps.gate.outputs.weakened-rules-count }}
+  scenarios-total:
+    description: "Replay scenarios run"
+    value: ${{ steps.gate.outputs.scenarios-total }}
+  scenarios-passed:
+    description: "Replay scenarios that passed"
+    value: ${{ steps.gate.outputs.scenarios-passed }}
+  non-vacuity-failures:
+    description: "Replay scenarios with non_vacuous == False"
+    value: ${{ steps.gate.outputs.non-vacuity-failures }}
+  checks-run:
+    description: "Verification checks executed"
+    value: ${{ steps.gate.outputs.checks-run }}
+  verified-head:
+    description: "Final ledger entry_hash for single-ledger ledger-verify runs"
+    value: ${{ steps.gate.outputs.verified-head }}
+  report-path:
+    description: "Absolute path to result.json"
+    value: ${{ steps.gate.outputs.report-path }}
+  markdown-path:
+    description: "Absolute path to summary.md"
+    value: ${{ steps.gate.outputs.markdown-path }}
+  sarif-path:
+    description: "Absolute path to the SARIF 2.1.0 file"
+    value: ${{ steps.gate.outputs.sarif-path }}
+  replay-dir:
+    description: "Absolute replay output directory (mode: replay)"
+    value: ${{ steps.gate.outputs.replay-dir }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install consent-ledger
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        if [ -n "${INPUT_VERSION}" ]; then
+          python3 -m pip install --disable-pip-version-check --no-input "consent-ledger==${INPUT_VERSION}"
+        else
+          python3 -m pip install --disable-pip-version-check --no-input "${ACTION_PATH}"
+        fi
+
+    - name: Run consent-ledger gate
+      id: gate
+      shell: bash
+      env:
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_MATRIX: ${{ inputs.matrix }}
+        INPUT_BASE_REF: ${{ inputs.base-ref }}
+        INPUT_BASELINE_FILE: ${{ inputs.baseline-file }}
+        INPUT_SCENARIOS: ${{ inputs.scenarios }}
+        INPUT_LEDGER: ${{ inputs.ledger }}
+        INPUT_FINAL_STATE: ${{ inputs.final-state }}
+        INPUT_EXPECT_HEAD: ${{ inputs.expect-head }}
+        INPUT_FAIL_ON_WEAKENING: ${{ inputs.fail-on-weakening }}
+        INPUT_FAIL_ON_WARNINGS: ${{ inputs.fail-on-warnings }}
+        INPUT_BLOCK_ON_FAIL: ${{ inputs.block-on-fail }}
+        INPUT_REPORT_DIR: ${{ inputs.report-dir }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_SUMMARY: ${{ inputs.summary }}
+        INPUT_UPLOAD_SARIF: ${{ inputs.upload-sarif }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: python3 "$ACTION_PATH/scripts/action_gate.py"
+
+    - name: Upload SARIF
+      if: ${{ always() && inputs.upload-sarif == 'true' }}
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+      with:
+        sarif_file: ${{ steps.gate.outputs.sarif-path }}

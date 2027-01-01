@@ -22,11 +22,20 @@ from .ledger import (
     verify_entries,
     write_final_state,
 )
-from .matrix import Matrix, MatrixError, Rule, lint_matrix_doc, lint_matrix_file
+from .matrix import (
+    Matrix,
+    MatrixDiff,
+    MatrixDiffItem,
+    MatrixError,
+    Rule,
+    diff_matrices,
+    lint_matrix_doc,
+    lint_matrix_file,
+)
 from .monitor import ExecContext, ExecutionResult, Monitor, ToolError
 from .state import StateStore
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "ExecContext",
@@ -35,6 +44,8 @@ __all__ = [
     "GENESIS_HASH",
     "Ledger",
     "Matrix",
+    "MatrixDiff",
+    "MatrixDiffItem",
     "MatrixError",
     "Monitor",
     "Rule",
@@ -43,6 +54,7 @@ __all__ = [
     "VerificationReport",
     "VerifyError",
     "__version__",
+    "diff_matrices",
     "export_otel",
     "lint_matrix_doc",
     "lint_matrix_file",
