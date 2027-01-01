@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use consent-ledger or its Defense-Stack Ablation pilot in your work, please cite it using this metadata."
 title: "consent-ledger: approval-gate reference monitor and tamper-evident action ledger for AI agents"
-version: 0.1.0
+version: 0.1.1
 date-released: 2027-01-01
 license: Apache-2.0
 repository-code: "https://github.com/adi0x90/consent-ledger"

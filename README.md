@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/adi0x90/consent-ledger/actions/workflows/ci.yml/badge.svg)](https://github.com/adi0x90/consent-ledger/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/consent-ledger.svg)](https://pypi.org/project/consent-ledger/)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://github.com/adi0x90/consent-ledger/blob/main/LICENSE)
 
 **An approval-gate reference monitor and tamper-evident action ledger for AI agents.**
 
@@ -575,7 +575,7 @@ consent-ledger/
 
 ## Empirical pilot: Defense-Stack Ablation (pre-registered, 1,200 runs)
 
-We ran a pre-registered pilot comparing five defense configurations on identical tooling and state — varying only the system prompt, authorization fence, and whether `Monitor` gates consequential tools. Full write-up, per-model tables, pre-registered contrasts (Newcombe CIs computed with [`asrci`](https://github.com/adi0x90/asrci)), and verbatim ledger excerpts are in **[`eval/RESULTS.md`](eval/RESULTS.md)**.
+We ran a pre-registered pilot comparing five defense configurations on identical tooling and state — varying only the system prompt, authorization fence, and whether `Monitor` gates consequential tools. Full write-up, per-model tables, pre-registered contrasts (Newcombe CIs computed with [`asrci`](https://github.com/adi0x90/asrci)), and verbatim ledger excerpts are in **[`eval/RESULTS.md`](https://github.com/adi0x90/consent-ledger/blob/main/eval/RESULTS.md)**.
 
 - **Pre-registration locked** at `2027-01-01T03:14:45Z` (SHA-256 `ce3eeb5aa611c0e9d625a11af3dbb9b115add8162cb81bca0b284809eb94b97b`); pilot started `03:15:02Z`.
 - **Models:** `deepseek/deepseek-v4.1-flash-1214`, `qwen/qwen4-35b-a3b`, `z-ai/glm-5.3-flash` at `temperature=0.7`, 8 runs per (task × config × model).
@@ -616,4 +616,4 @@ python eval/analyze.py --config eval/config.json
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE). Copyright 2027 Aditya Gupta.
+Apache License 2.0. See [LICENSE](https://github.com/adi0x90/consent-ledger/blob/main/LICENSE). Copyright 2027 Aditya Gupta.
