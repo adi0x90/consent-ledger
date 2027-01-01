@@ -681,6 +681,7 @@ def test_action_yml_outputs_match_wrapper_and_inputs_are_wired(tmp_path):
     assert action["name"] == "Consent Ledger Gate"
     assert "authority matrix" in action["description"]
     assert "effect ledger" in action["description"]
+    assert 0 < len(action["description"]) < 125, len(action["description"])
     assert action["branding"] == {"icon": "lock", "color": "green"}
     assert set(action["outputs"]) == OUTPUT_KEYS
     gate_step = next(step for step in action["runs"]["steps"] if step.get("id") == "gate")

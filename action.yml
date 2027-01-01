@@ -1,5 +1,5 @@
 name: "Consent Ledger Gate"
-description: "Lint and diff AI agent authority matrix policies, run model-free non-vacuity replay, and verify effect ledgers offline with SARIF (MCP tool-call consent gates)"
+description: "Lint and diff agent authority matrix rules, verify effect ledger logs and replay offline with SARIF"
 author: "adi0x90"
 branding:
   icon: "lock"
