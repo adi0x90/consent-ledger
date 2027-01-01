@@ -7,3 +7,5 @@ build/
 .pytest_cache/
 .consent-ledger/
 .venv*/
+
+uv.lock
